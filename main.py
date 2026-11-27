@@ -31,7 +31,7 @@ class Car:
         self.x = x
         self.y = y
         self.heading = heading
-        self.speed = 2.0
+        self.speed = 8.0
 
     def move(self, steer):
         """steer: -1.0 = full left, 0.0 = straight, +1.0 = full right."""
@@ -116,9 +116,32 @@ def read_sensors(car, track):
 
 
 # ---------------- THINK ----------------
+last_steer = 0.0 
 
 def brain(readings):
     """Return a steering value from -1.0 to +1.0."""
+     
+    left, right = readings[0], readings[-1]
+     
+          
+def brain(readings):
+    """Return a steering value from -1.0 to +1.0."""
+    
+    global last_steer
+
+    left, right = readings[0], readings[-1]
+     
+    if left and not right:
+        last_steer = -1.0
+    elif right and not left:
+        last_steer = 1.0
+    elif left and right:
+        last_steer = 0.0
+    else:
+        pass
+
+    return last_steer
+
 
     # TODO Step 9
     return 0.0
