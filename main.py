@@ -21,7 +21,8 @@ FPS = 60
 TURN_RATE = 4.0
 START = (450, 115, 0)
 
-SENSOR_ANGLES = [-30, 30]
+SENSOR_ANGLES = [-40, -20, 0, 20, 40]
+KP = 0.08
 SENSOR_DISTANCE = 25
 
 
@@ -31,7 +32,7 @@ class Car:
         self.x = x
         self.y = y
         self.heading = heading
-        self.speed = 8.0
+        self.speed = 10.0
 
     def move(self, steer):
         """steer: -1.0 = full left, 0.0 = straight, +1.0 = full right."""
@@ -116,36 +117,35 @@ def read_sensors(car, track):
 
 
 # ---------------- THINK ----------------
-last_steer = 0.0 
+
+# ---------------- THINK ----------------
+
+last_steer = 0.0  # Պահում ենք ղեկի վերջին որոշումը։
 
 def brain(readings):
-    """Return a steering value from -1.0 to +1.0."""
-     
-    left, right = readings[0], readings[-1]
-     
-          
-def brain(readings):
-    """Return a steering value from -1.0 to +1.0."""
-    
-    global last_steer
+    """Համամասնական կառավարման ուղեղը։"""
 
-    left, right = readings[0], readings[-1]
-     
-    if left and not right:
-        last_steer = -1.0
-    elif right and not left:
-        last_steer = 1.0
-    elif left and right:
-        last_steer = 0.0
-    else:
-        pass
+    global last_steer  # Թույլ է տալիս փոխել արտաքին last_steer-ը։
 
+    # Վերցնում ենք միայն այն անկյունները, որտեղ սենսորը տեսնում է գիծը։
+    seen = [
+        angle
+        for angle, on in zip(SENSOR_ANGLES, readings)
+        if on
+    ]
+
+    # Եթե ոչ մի սենսոր գիծը չի տեսնում, պահում ենք վերջին որոշումը։
+    if not seen:
+        return last_steer
+
+    # Հաշվում ենք գծի միջին անկյունը։
+    error = sum(seen) / len(seen)
+
+    # Սխալը բազմապատկում ենք KP գործակցով։
+    last_steer = KP * error
+
+    # Վերադարձնում ենք ղեկի նոր որոշումը։
     return last_steer
-
-
-    # TODO Step 9
-    return 0.0
-
 
 # ---------------- Manual driving ----------------
 
@@ -192,9 +192,11 @@ def main():
     autopilot = False
     frames_off_line = 0
     steer = 0.0
-
+    wobble = 0.0
+    prev_steer = 0.0
+    frames = 0
     running = True
-
+    lost_frames = 0
     while running:
 
         # -------- EVENTS --------
@@ -215,6 +217,10 @@ def main():
                 elif event.key == pygame.K_r:
                     car = Car(*START)
                     frames_off_line = 0
+                    wobble = 0.0
+                    prev_steer = 0.0
+                    frames = 0
+                    lost_frames = 0
 
                 elif event.key == pygame.K_UP:
                     car.speed += 0.5
@@ -225,12 +231,21 @@ def main():
         # -------- THINK AND MOVE --------
 
         readings = read_sensors(car, track)
+        if not any(readings):
+            lost_frames += 1
+        else:
+             lost_frames = 0
         print(readings)
 
         steer = brain(readings) if autopilot else keyboard_steer()
+        if autopilot and lost_frames >= 30:
+            car.speed = 0
         
-
         car.move(steer)
+        wobble += abs(steer - prev_steer)
+        prev_steer = steer
+        frames += 1
+        
 
         if not on_line(track, car.x, car.y):
             frames_off_line += 1
@@ -251,16 +266,24 @@ def main():
             )
 
         mode = "AUTOPILOT" if autopilot else "MANUAL"
-
+        wobble_avg = wobble / frames if frames > 0 else 0.0
         text = (
             f"{mode} steer {steer:+.2f} "
             f"frames off line: {frames_off_line}"
+            f"wobble: {wobble_avg:.3f}"
         )
 
         screen.blit(
             font.render(text, True, (20, 20, 20)),
             (12, 12)
         )
+        if autopilot and lost_frames >= 30:
+            stop_text = font.render(
+                 "LINE LOST: STOPPED",
+                 True,
+                (255, 0, 0)
+    )
+            screen.blit(stop_text, (12, 60))
 
         screen.blit(
             font.render(
